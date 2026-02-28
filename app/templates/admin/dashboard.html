@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — DevSecOps Arena{% endblock %}
+
+{% block content %}
+<div class="admin-layout">
+
+    <!-- Sidebar -->
+    <aside class="admin-sidebar">
+        <div class="sidebar-label">Admin Panel</div>
+        <a href="{{ url_for('admin.dashboard') }}"
+            class="sidebar-link {% if request.endpoint == 'admin.dashboard' %}active{% endif %}">📊 Dashboard</a>
+        <a href="{{ url_for('admin.generate_scenario') }}"
+            class="sidebar-link {% if request.endpoint == 'admin.generate_scenario' %}active{% endif %}">⚡ Generate
+            Scenario</a>
+        <a href="{{ url_for('leaderboard.leaderboard') }}" class="sidebar-link">🏆 Leaderboard</a>
+        <div class="sidebar-label">Data</div>
+        <a href="#users-section" class="sidebar-link">👥 Users</a>
+        <a href="#scenarios-section" class="sidebar-link">📋 Scenarios</a>
+        <a href="#cve-section" class="sidebar-link">🔓 CVE Feed</a>
+    </aside>
+
+    <!-- Main body -->
+    <div class="admin-body">
+
+        <div class="page-header" style="padding-top:0; margin-bottom:24px; border:none;">
+            <h1>Dashboard</h1>
+            <p>Platform overview and management</p>
+        </div>
+
+        <!-- Stats strip -->
+        <div class="stats-strip" style="margin-bottom:32px;">
+            <div class="stat-card">
+                <div class="stat-value" style="color:var(--green);">{{ stats.total_users }}</div>
+                <div class="stat-label">Total Users</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color:var(--cyan);">{{ stats.total_scenarios }}</div>
+                <div class="stat-label">Scenarios</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color:var(--orange);">{{ stats.total_sessions }}</div>
+                <div class="stat-label">Game Sessions</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color:var(--purple);">{{ stats.total_submissions }}</div>
+                <div class="stat-label">Submissions</div>
+            </div>
+        </div>
+
+        <!-- Recent submissions -->
+        <div class="card" style="margin-bottom:28px;">
+            <div class="card-header">
+                <div class="card-title">🕐 Recent Submissions</div>
+                <form method="POST" action="{{ url_for('admin.admin_refresh_leaderboard') }}" style="display:inline;">
+                    <button type="submit" class="btn btn-ghost btn-sm">🔄 Refresh Leaderboard</button>
+                </form>
+            </div>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Scenario</th>
+                        <th>Score</th>
+                        <th>Verdict</th>
+                        <th>When</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sub in recent_submissions %}
+                    <tr>
+                        <td class="fw-bold">{{ sub.user.username if sub.user else '—' }}</td>
+                        <td style="color:var(--text-primary);">{{ sub.session.scenario.title[:50] if sub.session and
+                            sub.session.scenario else '—' }}</td>
+                        <td class="text-mono"
+                            style="color:{{ 'var(--green)' if sub.score_total and sub.score_total >= 70 else 'var(--red)' }};">
+                            {{ sub.score_total or '—' }}/100</td>
+                        <td>
+                            {% if sub.verdict == 'PASS' %}<span class="badge badge-green">PASS</span>
+                            {% elif sub.verdict == 'FAIL' %}<span class="badge badge-red">FAIL</span>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td style="color:var(--text-muted);">{{ sub.created_at.strftime('%m/%d %H:%M') if sub.created_at
+                            else '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align:center; color:var(--text-muted);">No submissions yet</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Scenarios management -->
+        <div class="card" id="scenarios-section" style="margin-bottom:28px;">
+            <div class="card-header">
+                <div class="card-title">📋 Scenarios</div>
+                <a href="{{ url_for('admin.generate_scenario') }}" class="btn btn-primary btn-sm">⚡ Generate New</a>
+            </div>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Difficulty</th>
+                        <th>Version</th>
+                        <th>Status</th>
+                        <th>Played</th>
+                        <th>Pass%</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in scenarios %}
+                    <tr>
+                        <td style="color:var(--text-primary); font-weight:500; max-width:280px;">{{ s.title[:60] }}</td>
+                        <td><span class="diff-pill {{ s.difficulty | lower }}">{{ s.difficulty }}</span></td>
+                        <td class="text-mono text-muted">v{{ s.version }}</td>
+                        <td>
+                            {% if s.is_active %}<span class="badge badge-green">Active</span>
+                            {% else %}<span class="badge badge-red">Inactive</span>{% endif %}
+                        </td>
+                        <td class="text-muted">{{ s.times_played }}</td>
+                        <td class="text-mono"
+                            style="color:{{ 'var(--green)' if s.pass_rate >= 50 else 'var(--orange)' }};">{{ s.pass_rate
+                            }}%</td>
+                        <td>
+                            <div style="display:flex; gap:6px;">
+                                <button class="btn btn-ghost btn-sm" onclick="toggleScenario({{ s.id }}, this)">{{ '🔴
+                                    Disable' if s.is_active else '🟢 Enable' }}</button>
+                                <button class="btn btn-ghost btn-sm" onclick="regenerateScenario({{ s.id }})">♻️
+                                    Regen</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" style="text-align:center; color:var(--text-muted);">No scenarios yet</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Users management -->
+        <div class="card" id="users-section" style="margin-bottom:28px;">
+            <div class="card-header">
+                <div class="card-title">👥 Users</div>
+            </div>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Level</th>
+                        <th>XP</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    <tr>
+                        <td class="fw-bold" style="color:var(--text-primary);">{{ u.username }}</td>
+                        <td class="text-muted">{{ u.email }}</td>
+                        <td>
+                            {% if u.role == 'ADMIN' %}<span class="badge badge-orange">ADMIN</span>
+                            {% else %}<span class="badge badge-cyan">USER</span>{% endif %}
+                        </td>
+                        <td class="text-mono" style="color:var(--green);">{{ u.level }}</td>
+                        <td class="text-mono text-muted">{{ u.xp }}</td>
+                        <td>
+                            {% if u.is_active %}<span class="badge badge-green">Active</span>
+                            {% else %}<span class="badge badge-red">Disabled</span>{% endif %}
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:6px;">
+                                {% if u.id != admin.id %}
+                                <button class="btn btn-ghost btn-sm" onclick="toggleUser({{ u.id }}, this)">{{ '🔴
+                                    Disable' if u.is_active else '🟢 Enable' }}</button>
+                                <button class="btn btn-ghost btn-sm" onclick="promoteUser({{ u.id }}, this)">{{ '👑
+                                    Demote' if u.role == 'ADMIN' else '👑 Promote' }}</button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- CVE panel -->
+        <div class="card" id="cve-section">
+            <div class="card-header">
+                <div class="card-title">🔓 CVE Feed</div>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; margin-bottom:16px; flex-wrap:wrap;">
+                <input class="form-input" id="cve-keyword" placeholder="keyword (e.g. kubernetes)"
+                    style="max-width:260px;" value="kubernetes" />
+                <button class="btn btn-orange btn-md" onclick="fetchCVEs()">🔍 Fetch CVEs from NVD</button>
+                <div class="spinner hidden" id="cve-spinner"></div>
+            </div>
+            <div id="cve-results"></div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function toggleScenario(id, btn) {
+        const r = await fetch(`/admin/scenarios/${id}/toggle`, { method: 'POST' });
+        const d = await r.json();
+        btn.textContent = d.is_active ? '🔴 Disable' : '🟢 Enable';
+    }
+
+    async function regenerateScenario(id) {
+        if (!confirm('Regenerate? This will bump the version.')) return;
+        const r = await fetch(`/admin/scenarios/${id}/regenerate`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notes: 'Admin regeneration' })
+        });
+        const d = await r.json();
+        if (d.success) { alert(`Regenerated to v${d.version}`); location.reload(); }
+        else alert(d.error || 'Failed');
+    }
+
+    async function toggleUser(id, btn) {
+        const r = await fetch(`/admin/users/${id}/toggle`, { method: 'POST' });
+        const d = await r.json();
+        btn.textContent = d.is_active ? '🔴 Disable' : '🟢 Enable';
+    }
+
+    async function promoteUser(id, btn) {
+        const r = await fetch(`/admin/users/${id}/promote`, { method: 'POST' });
+        const d = await r.json();
+        btn.textContent = d.role === 'ADMIN' ? '👑 Demote' : '👑 Promote';
+    }
+
+    async function fetchCVEs() {
+        const keyword = document.getElementById('cve-keyword').value.trim() || 'kubernetes';
+        document.getElementById('cve-spinner').classList.remove('hidden');
+        const r = await fetch('/admin/cve/fetch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keyword })
+        });
+        const d = await r.json();
+        document.getElementById('cve-spinner').classList.add('hidden');
+        const container = document.getElementById('cve-results');
+        if (!d.cves || d.cves.length === 0) { container.innerHTML = '<p class="text-muted">No CVEs found.</p>'; return; }
+
+        container.innerHTML = `<p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">Fetched ${d.fetched} CVEs</p>
+    <table class="table"><thead><tr><th>CVE ID</th><th>CVSS</th><th>Severity</th><th>Published</th></tr></thead><tbody>
+    ${d.cves.map(c => `<tr>
+      <td class="text-mono" style="color:var(--cyan);">${c.cve_id || '—'}</td>
+      <td class="text-mono" style="color:var(--orange);">${c.cvss_score != null ? c.cvss_score : '—'}</td>
+      <td><span class="badge ${c.severity === 'CRITICAL' ? 'badge-red' : c.severity === 'HIGH' ? 'badge-orange' : 'badge-yellow'}">${c.severity || '—'}</span></td>
+      <td class="text-muted">${c.published_date || '—'}</td>
+    </tr>`).join('')}
+    </tbody></table>`;
+    }
+</script>
+{% endblock %}

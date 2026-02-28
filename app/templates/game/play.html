@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+{% block title %}{{ scenario.title }} — DevSecOps Arena{% endblock %}
+
+{% block content %}
+
+<!-- Timer bar (timed mode only) -->
+{% if timed %}
+<div class="timer-bar-wrapper" id="timer-wrapper">
+    <div class="container" style="display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:0.8rem; color:var(--text-muted);">⏱ Timed Mode — {{ time_limit // 60 }}min limit</span>
+        <div class="timer-display" id="timer-display">{{ "%02d:%02d" | format(time_limit // 60, time_limit % 60) }}
+        </div>
+        <span style="font-size:0.8rem; color:var(--text-muted);">Session #{{ session.id }}</span>
+    </div>
+    <div class="progress-bar" style="margin-top:6px; border-radius:0; height:3px; position:relative;">
+        <div class="progress-fill" id="timer-progress" style="width:100%; transition: width 1s linear;"></div>
+    </div>
+</div>
+{% endif %}
+
+<div class="container" style="padding-top:32px; max-width:1100px;">
+
+    <!-- Back button -->
+    <div style="margin-bottom:20px;">
+        <a href="{{ url_for('game.lobby') }}" class="btn btn-ghost btn-sm">← Back to Lobby</a>
+    </div>
+
+    <!-- Scenario header -->
+    <div style="margin-bottom:28px;">
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+            <span class="diff-pill {{ scenario.difficulty | lower }}">{{ scenario.difficulty }}</span>
+            <span
+                class="badge {% if scenario.severity == 'Critical' %}badge-red{% elif scenario.severity == 'High' %}badge-orange{% elif scenario.severity == 'Medium' %}badge-yellow{% else %}badge-green{% endif %}">
+                🔴 {{ scenario.severity }}
+            </span>
+            <span class="badge badge-cyan">{{ scenario.incident_type }}</span>
+            {% if scenario.compliance %}
+            <span class="badge badge-purple">📋 {{ scenario.compliance }}</span>
+            {% endif %}
+            <span class="badge badge-green" style="margin-left:auto;">v{{ scenario.version }}</span>
+        </div>
+        <h1 style="font-size:1.6rem; font-weight:800; line-height:1.2; margin-bottom:8px;">{{ scenario.title }}</h1>
+    </div>
+
+    <div class="grid-2" style="gap:28px;">
+
+        <!-- LEFT: Scenario details -->
+        <div>
+            <!-- Scenario Description -->
+            {% if payload.scenario and payload.scenario.description %}
+            <div class="card" style="margin-bottom:20px;">
+                <div class="card-title" style="margin-bottom:12px;">📋 Scenario Description</div>
+                <p style="font-size:0.875rem; color:var(--text-secondary); line-height:1.6;">{{
+                    payload.scenario.description }}</p>
+            </div>
+            {% endif %}
+
+            <!-- Objective -->
+            {% if payload.scenario and payload.scenario.objective %}
+            <div class="card" style="margin-bottom:20px;">
+                <div class="card-title" style="margin-bottom:12px;">🎯 Objective</div>
+                <p style="font-size:0.875rem; color:var(--text-secondary); line-height:1.6;">{{
+                    payload.scenario.objective }}</p>
+            </div>
+            {% endif %}
+
+            <!-- Guidelines -->
+            {% if payload.scenario and payload.scenario.guidelines %}
+            <div class="card">
+                <div class="card-title" style="margin-bottom:12px;">📖 Guidelines</div>
+                {% if payload.scenario.guidelines.compliance %}
+                <div style="margin-bottom:10px;">
+                    <div style="font-size:0.75rem; font-weight:600; color:var(--purple); margin-bottom:4px;">🔒 Compliance</div>
+                    <ul style="font-size:0.82rem; color:var(--text-secondary); line-height:1.7; margin:0; padding-left:20px;">
+                        {% for item in payload.scenario.guidelines.compliance %}
+                        <li style="margin-bottom:4px;">{{ item }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+                {% if payload.scenario.guidelines.security %}
+                <div>
+                    <div style="font-size:0.75rem; font-weight:600; color:var(--orange); margin-bottom:4px;">🛡️ Security</div>
+                    <ul style="font-size:0.82rem; color:var(--text-secondary); line-height:1.7; margin:0; padding-left:20px;">
+                        {% for item in payload.scenario.guidelines.security %}
+                        <li style="margin-bottom:4px;">{{ item }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- RIGHT: Artifacts + solution -->
+        <div>
+            <!-- Artifacts -->
+            {% if payload.scenario and payload.scenario.artifacts %}
+            <div class="card" style="margin-bottom:20px;">
+                <div class="card-title" style="margin-bottom:16px;">📁 Evidence & Artifacts</div>
+                {% for artifact in payload.scenario.artifacts %}
+                <div style="margin-bottom:16px;">
+                    <div class="code-label">{{ artifact.name }} <span style="color:var(--text-muted); font-size:0.75rem;">({{ artifact.type }})</span></div>
+                    <div class="code-block" style="max-height:220px; overflow-y:auto; white-space:pre-wrap; font-family:var(--font-mono); font-size:0.8rem;">{{ artifact.content }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Solution input -->
+            <div class="card" id="solution-card">
+                <div class="card-title" style="margin-bottom:6px;">💬 Your Solution</div>
+                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px;">
+                    Describe exactly what you would change, with any YAML/Terraform/IAM/commands. Be precise — you are
+                    graded on security posture, correctness, least privilege, and production safety.
+                </p>
+                <textarea class="form-textarea" id="solution-input" placeholder="# Describe your solution here..."
+                    style="min-height:260px;"></textarea>
+                <div style="display:flex; align-items:center; gap:12px; margin-top:14px;">
+                    <button class="btn btn-primary btn-md" id="submit-btn" onclick="submitSolution()">
+                        🚀 Submit Solution
+                    </button>
+                    <div class="spinner hidden" id="submit-spinner"></div>
+                </div>
+            </div>
+
+            <!-- Results panel (hidden until graded) -->
+            <div id="results-panel" class="hidden" style="margin-top:20px;">
+                <div class="card">
+                    <!-- Verdict -->
+                    <div id="verdict-banner" class="verdict-banner" style="margin-bottom:20px;"></div>
+
+                    <!-- Score ring -->
+                    <div class="score-ring" style="margin-bottom:20px;">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="score-circle-bg" cx="60" cy="60" r="52" />
+                            <circle class="score-circle-fill" cx="60" cy="60" r="52" id="score-circle"
+                                stroke-dasharray="326.7" stroke-dashoffset="326.7" />
+                        </svg>
+                        <div class="score-ring-text">
+                            <span class="score-num" id="score-num">0</span>
+                            <span class="score-denom">/100</span>
+                        </div>
+                    </div>
+
+                    <!-- Score breakdown -->
+                    <div
+                        style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px; font-size:0.83rem;">
+                        <div class="stat-card">
+                            <div class="stat-value" id="s-correctness" style="font-size:1.4rem; color:var(--cyan);">0
+                            </div>
+                            <div class="stat-label">Correctness /50</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="s-security" style="font-size:1.4rem; color:var(--green);">0
+                            </div>
+                            <div class="stat-label">Security /30</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="s-privilege" style="font-size:1.4rem; color:var(--purple);">0
+                            </div>
+                            <div class="stat-label">Least Privilege /10</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="s-safety" style="font-size:1.4rem; color:var(--orange);">0</div>
+                            <div class="stat-label">Prod Safety /10</div>
+                        </div>
+                    </div>
+
+                    <!-- Analysis accordion -->
+                    <div id="analysis-sections"></div>
+
+                    <a href="{{ url_for('game.lobby') }}" class="btn btn-ghost btn-md"
+                        style="width:100%; margin-top:16px;">← Back to Lobby</a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const SESSION_ID = {{ session.id }};
+    const TIMED = {{ 'true' if timed else 'false' }};
+    const TIME_LIMIT = {{ time_limit if time_limit else 0 }};
+    let timerInterval;
+    let secondsLeft = TIME_LIMIT;
+
+    // ── Timer ──────────────────────────────────────────────────────────────────
+    if (TIMED && TIME_LIMIT > 0) {
+        timerInterval = setInterval(() => {
+            secondsLeft--;
+            const m = Math.floor(secondsLeft / 60);
+            const s = secondsLeft % 60;
+            const display = document.getElementById('timer-display');
+            const progress = document.getElementById('timer-progress');
+            if (display) {
+                display.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                display.className = 'timer-display' + (secondsLeft <= 120 ? (secondsLeft <= 30 ? ' critical' : ' warning') : '');
+            }
+            if (progress) {
+                progress.style.width = `${(secondsLeft / TIME_LIMIT) * 100}%`;
+            }
+            if (secondsLeft <= 0) {
+                clearInterval(timerInterval);
+                document.getElementById('submit-btn').click();
+            }
+        }, 1000);
+    }
+
+    // ── Submit ─────────────────────────────────────────────────────────────────
+    async function submitSolution() {
+        const solution = document.getElementById('solution-input').value.trim();
+        if (!solution) { alert('Please write your solution first.'); return; }
+        if (timerInterval) clearInterval(timerInterval);
+
+        const btn = document.getElementById('submit-btn');
+        const spinner = document.getElementById('submit-spinner');
+        btn.disabled = true;
+        btn.textContent = 'Grading...';
+        spinner.classList.remove('hidden');
+
+        try {
+            const resp = await fetch(`/game/submit/${SESSION_ID}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ solution })
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                alert(data.error || 'Submission failed');
+                btn.disabled = false;
+                btn.textContent = '🚀 Submit Solution';
+                spinner.classList.add('hidden');
+                return;
+            }
+            showResults(data);
+        } catch (e) {
+            alert('Network error: ' + e.message);
+            btn.disabled = false;
+            btn.textContent = '🚀 Submit Solution';
+            spinner.classList.add('hidden');
+        }
+    }
+
+    function showResults(data) {
+        const panel = document.getElementById('results-panel');
+        panel.classList.remove('hidden');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        spinner.classList.add('hidden');
+
+        const verdict = data.verdict;
+        const score = data.score;
+        const total = score.total || 0;
+
+        // Verdict banner
+        const vBanner = document.getElementById('verdict-banner');
+        vBanner.textContent = verdict === 'PASS' ? '✅ PASS — Incident Resolved' : '❌ FAIL — Needs More Work';
+        vBanner.className = `verdict-banner ${verdict === 'PASS' ? 'verdict-pass' : 'verdict-fail'}`;
+
+        // Score ring animation
+        const circumference = 326.7;
+        const offset = circumference - (total / 100) * circumference;
+        const circle = document.getElementById('score-circle');
+        circle.style.stroke = verdict === 'PASS' ? 'var(--green)' : 'var(--red)';
+        setTimeout(() => { circle.style.strokeDashoffset = offset; }, 100);
+        document.getElementById('score-num').textContent = total;
+        document.getElementById('score-num').style.color = verdict === 'PASS' ? 'var(--green)' : 'var(--red)';
+
+        // Breakdown
+        document.getElementById('s-correctness').textContent = score.correctness || 0;
+        document.getElementById('s-security').textContent = score.security_posture || 0;
+        document.getElementById('s-privilege').textContent = score.least_privilege || 0;
+        document.getElementById('s-safety').textContent = score.production_safety || 0;
+
+        // Analysis sections
+        if (data.analysis) {
+            const sections = [
+                { key: 'what_was_correct', label: '✅ What Was Correct', color: 'var(--green)' },
+                { key: 'what_was_wrong', label: '❌ What Was Wrong', color: 'var(--red)' },
+                { key: 'security_issues', label: '🔒 Security Issues', color: 'var(--orange)' },
+                { key: 'compliance_gaps', label: '📋 Compliance Gaps', color: 'var(--purple)' },
+                { key: 'improvement_suggestions', label: '💡 Improvements', color: 'var(--cyan)' },
+            ];
+            const container = document.getElementById('analysis-sections');
+            container.innerHTML = sections.map(sec => {
+                const items = data.analysis[sec.key] || [];
+                if (!items.length) return '';
+                return `<div style="margin-bottom:14px;">
+        <div style="font-size:0.8rem; font-weight:700; color:${sec.color}; margin-bottom:6px;">${sec.label}</div>
+        <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px;">
+          ${items.map(i => `<li style="font-size:0.8rem; color:var(--text-secondary); padding:6px 10px; background:var(--surface-3); border-radius:6px;">${i}</li>`).join('')}
+        </ul>
+      </div>`;
+            }).join('');
+        }
+
+        // XP pop
+        if (data.xp_awarded) {
+            const pop = document.createElement('div');
+            pop.className = 'xp-pop';
+            pop.textContent = `+${data.xp_awarded} XP`;
+            document.body.appendChild(pop);
+            setTimeout(() => pop.remove(), 3000);
+        }
+    }
+</script>
+{% endblock %}

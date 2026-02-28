@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Lobby — DevSecOps Arena{% endblock %}
+{% block meta_description %}Choose your next DevOps/DevSecOps incident scenario and prove your skills.{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top: 32px;">
+
+    <!-- Hero / progress bar -->
+    <div
+        style="display:flex; align-items:flex-start; justify-content:space-between; gap:32px; flex-wrap:wrap; margin-bottom:36px;">
+        <div>
+            <h1
+                style="font-size:2rem; font-weight:900; background: linear-gradient(135deg, #e8edf5, #00ff9f); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;">
+                Operations Center
+            </h1>
+            <p style="color:var(--text-secondary); margin-top:6px;">Select a live incident. Triage. Fix. Get scored.</p>
+        </div>
+        <div class="xp-widget" style="min-width:240px;">
+            <div class="xp-level">
+                <span class="xp-level-num">{{ progress.level }}</span>
+                <span style="color:var(--text-secondary); font-size:0.8rem;">Level</span>
+                {% if progress.streak > 1 %}
+                <span class="badge badge-orange" style="margin-left:auto;">🔥 {{ progress.streak }}d streak</span>
+                {% endif %}
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="xp-bar" style="width: {{ progress.xp_progress_pct }}%;"></div>
+            </div>
+            <div class="xp-label">
+                <span>{{ progress.xp }} XP</span>
+                <span>{{ progress.xp_next_level }} XP</span>
+            </div>
+            <div style="margin-top:10px; font-size:0.75rem; color:var(--text-muted);">
+                Recommended: <span style="color:var(--cyan); font-weight:600;">{{ progress.recommended_difficulty
+                    }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats strip -->
+    <div class="stats-strip">
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--green);">{{ progress.total_scenarios }}</div>
+            <div class="stat-label">Scenarios Played</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--cyan);">{{ progress.total_passed }}</div>
+            <div class="stat-label">Passed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--orange);">{{ progress.pass_rate }}%</div>
+            <div class="stat-label">Pass Rate</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--purple);">{{ user.level }}</div>
+            <div class="stat-label">Current Level</div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div style="display:flex; gap:8px; align-items:center; margin-bottom:24px; flex-wrap:wrap;">
+        <span
+            style="color:var(--text-muted); font-size:0.8rem; font-weight:600; text-transform:uppercase; letter-spacing:0.07em;">Filter:</span>
+        <button class="tab active" id="filter-all" onclick="filterScenarios('all')">All</button>
+        <button class="tab" id="filter-Beginner" onclick="filterScenarios('Beginner')">🟢 Beginner</button>
+        <button class="tab" id="filter-Intermediate" onclick="filterScenarios('Intermediate')">🔵 Intermediate</button>
+        <button class="tab" id="filter-Advanced" onclick="filterScenarios('Advanced')">🟠 Advanced</button>
+        <button class="tab" id="filter-Expert" onclick="filterScenarios('Expert')">🔴 Expert</button>
+    </div>
+
+    <!-- Scenario grid -->
+    {% if pagination.items %}
+    <div class="scenario-list" id="scenario-list">
+        {% for s in pagination.items %}
+        <div class="scenario-card {{ s.difficulty | lower }}" data-difficulty="{{ s.difficulty }}"
+            id="scenario-{{ s.id }}">
+            <div class="scenario-meta">
+                <span class="diff-pill {{ s.difficulty | lower }}">{{ s.difficulty }}</span>
+                <span
+                    class="badge {% if s.severity == 'Critical' %}badge-red{% elif s.severity == 'High' %}badge-orange{% elif s.severity == 'Medium' %}badge-yellow{% else %}badge-green{% endif %}">
+                    {{ s.severity }}
+                </span>
+                {% if s.team_target %}
+                <span class="badge {% if s.team_target == 'RED' %}badge-red{% else %}badge-cyan{% endif %}">{{
+                    s.team_target }}</span>
+                {% endif %}
+                {% if s.cve_tags and s.cve_tags != '[]' %}
+                <span class="badge badge-purple">CVE</span>
+                {% endif %}
+            </div>
+            <div class="scenario-title">{{ s.title }}</div>
+            <div class="scenario-desc">{{ s.incident_type }}</div>
+            {% if s.compliance %}
+            <div style="font-size:0.72rem; color:var(--text-muted); margin-top:6px;">📋 {{ s.compliance }}</div>
+            {% endif %}
+            <div class="scenario-footer">
+                <span>v{{ s.version }} &nbsp;·&nbsp; {{ s.times_played }} played &nbsp;·&nbsp; {{ s.pass_rate }}%
+                    pass</span>
+                <div style="display:flex; gap:8px;">
+                    <a href="{{ url_for('game.play', scenario_id=s.id) }}" class="btn btn-primary btn-sm"
+                        onclick="event.stopPropagation()">▶ Play</a>
+                    <a href="{{ url_for('game.play', scenario_id=s.id) }}?timed=true" class="btn btn-orange btn-sm"
+                        onclick="event.stopPropagation()" data-tooltip="10-minute timed challenge">⏱ Timed</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <!-- Pagination -->
+    {% if pagination.pages > 1 %}
+    <div class="pagination" style="margin-top:32px;">
+        {% if pagination.has_prev %}
+        <a href="{{ url_for('game.lobby', page=pagination.prev_num) }}" class="pagination-btn">← Previous</a>
+        {% else %}
+        <span class="pagination-btn disabled">← Previous</span>
+        {% endif %}
+        
+        <div class="pagination-pages">
+            {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+                {% if page_num %}
+                    {% if page_num == pagination.page %}
+                    <span class="pagination-page active">{{ page_num }}</span>
+                    {% else %}
+                    <a href="{{ url_for('game.lobby', page=page_num) }}" class="pagination-page">{{ page_num }}</a>
+                    {% endif %}
+                {% else %}
+                <span class="pagination-ellipsis">…</span>
+                {% endif %}
+            {% endfor %}
+        </div>
+        
+        {% if pagination.has_next %}
+        <a href="{{ url_for('game.lobby', page=pagination.next_num) }}" class="pagination-btn">Next →</a>
+        {% else %}
+        <span class="pagination-btn disabled">Next →</span>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div style="text-align:center; padding:80px 20px;">
+        <div style="font-size:3rem; margin-bottom:16px;">🏗️</div>
+        <h2 style="color:var(--text-secondary);">No scenarios yet</h2>
+        <p style="color:var(--text-muted); margin-top:8px;">
+            {% if user.is_admin %}
+            <a href="{{ url_for('admin.generate_scenario') }}" class="btn btn-primary btn-md"
+                style="margin-top:16px; display:inline-flex;">⚡ Generate First Scenario</a>
+            {% else %}
+            Ask an admin to generate scenarios.
+            {% endif %}
+        </p>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function filterScenarios(difficulty) {
+        const cards = document.querySelectorAll('.scenario-card');
+        const tabs = document.querySelectorAll('.tab[id^="filter"]');
+        tabs.forEach(t => t.classList.remove('active'));
+        document.getElementById('filter-' + difficulty)?.classList.add('active');
+        cards.forEach(card => {
+            card.style.display = (difficulty === 'all' || card.dataset.difficulty === difficulty) ? 'block' : 'none';
+        });
+    }
+</script>
+{% endblock %}

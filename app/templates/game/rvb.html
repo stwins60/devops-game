@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Red vs Blue — {{ match.room }} — DevSecOps Arena{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top:32px;">
+
+    <div
+        style="margin-bottom:24px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+        <div>
+            <h1 style="font-size:1.6rem; font-weight:800;">⚔️ Red vs Blue Arena</h1>
+            <p style="color:var(--text-muted); margin-top:4px;">Room: <span class="text-mono"
+                    style="color:var(--cyan);">{{ match.room }}</span></p>
+        </div>
+        <span
+            class="badge {% if match.status == 'WAITING' %}badge-yellow{% elif match.status == 'IN_PROGRESS' %}badge-green{% else %}badge-orange{% endif %}">
+            {{ match.status }}
+        </span>
+    </div>
+
+    {% if match.status == 'WAITING' %}
+    <div class="card" style="text-align:center; padding:60px;">
+        <div style="font-size:2.5rem; margin-bottom:16px;">⏳</div>
+        <h2 style="margin-bottom:12px;">Waiting for opponent</h2>
+        <p style="color:var(--text-muted); margin-bottom:24px;">Share this link to invite your opponent:</p>
+        <div class="code-block" id="join-url" style="text-align:left; margin-bottom:16px;">{{ request.url }}</div>
+        <button
+            onclick="navigator.clipboard.writeText(document.getElementById('join-url').textContent.trim()); this.textContent='✅ Copied!'"
+            class="btn btn-ghost btn-md">📋 Copy Link</button>
+    </div>
+    {% else %}
+
+    <div class="rvb-arena">
+        <!-- RED team -->
+        <div>
+            <div class="card" style="border-color: rgba(255,77,109,0.3); margin-bottom:16px;">
+                <div style="font-size:1.1rem; font-weight:800; color:var(--red); margin-bottom:4px;">🔴 RED TEAM</div>
+                <div style="font-size:0.85rem; color:var(--text-secondary);">{{ match.red_user.username if
+                    match.red_user else '—' }}</div>
+                {% if match.red_score is not none %}
+                <div
+                    style="font-size:2rem; font-weight:900; font-family:var(--font-mono); color:var(--red); margin-top:10px;">
+                    {{ match.red_score }}/100</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- VS -->
+        <div class="rvb-vs">VS</div>
+
+        <!-- BLUE team -->
+        <div>
+            <div class="card" style="border-color: rgba(0,229,255,0.3); margin-bottom:16px;">
+                <div style="font-size:1.1rem; font-weight:800; color:var(--cyan); margin-bottom:4px;">🔵 BLUE TEAM</div>
+                <div style="font-size:0.85rem; color:var(--text-secondary);">{{ match.blue_user.username if
+                    match.blue_user else '(open)' }}</div>
+                {% if match.blue_score is not none %}
+                <div
+                    style="font-size:2rem; font-weight:900; font-family:var(--font-mono); color:var(--cyan); margin-top:10px;">
+                    {{ match.blue_score }}/100</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if match.status == 'COMPLETED' and match.winner_team %}
+    <div class="verdict-banner {% if match.winner_team == 'DRAW' %}verdict-fail{% elif (match.winner_team == 'RED' and user.id == match.red_user_id) or (match.winner_team == 'BLUE' and user.id == match.blue_user_id) %}verdict-pass{% else %}verdict-fail{% endif %}"
+        style="margin-top:24px;">
+        {% if match.winner_team == 'DRAW' %}🤝 Draw!
+        {% elif match.winner_team == 'RED' %}🔴 Red Team Wins!
+        {% else %}🔵 Blue Team Wins!{% endif %}
+    </div>
+    <div style="text-align:center; margin-top:16px;">
+        <a href="{{ url_for('game.lobby') }}" class="btn btn-primary btn-md">← Back to Lobby</a>
+    </div>
+    {% elif match.status == 'IN_PROGRESS' %}
+    <!-- Scenario brief -->
+    <div class="card" style="margin-top:28px;">
+        <div class="card-title" style="margin-bottom:12px;">🚨 Incident: {{ scenario.title }}</div>
+        <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+            <span class="diff-pill {{ scenario.difficulty | lower }}">{{ scenario.difficulty }}</span>
+            <span class="badge badge-orange">{{ scenario.severity }}</span>
+        </div>
+        {% set payload = scenario.get_payload() %}
+        <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:16px; line-height:1.6;">
+            {{ payload.incident.description }}
+        </p>
+        {% for ak, av in payload.artifacts.items() %}
+        <div style="margin-bottom:12px;">
+            <div class="code-label">{{ ak | replace('_',' ') | title }}</div>
+            <div class="code-block" style="max-height:160px; overflow-y:auto;">{{ av if av is string else av |
+                tojson(indent=2) }}</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+        <div class="card-title" style="margin-bottom:10px;">Your Solution</div>
+        <textarea class="form-textarea" id="rvb-solution" placeholder="# Submit your remediation..."></textarea>
+        <div style="display:flex; gap:10px; margin-top:12px; align-items:center;">
+            <button class="btn btn-primary btn-md" id="rvb-submit-btn" onclick="submitRvB()">🚀 Submit</button>
+            <div class="spinner hidden" id="rvb-spinner"></div>
+        </div>
+    </div>
+
+    <div id="rvb-result" class="hidden" style="margin-top:20px;"></div>
+    {% endif %}
+
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const ROOM = '{{ match.room }}';
+
+    async function submitRvB() {
+        const solution = document.getElementById('rvb-solution').value.trim();
+        if (!solution) return;
+        const btn = document.getElementById('rvb-submit-btn');
+        btn.disabled = true; btn.textContent = 'Grading...';
+        document.getElementById('rvb-spinner').classList.remove('hidden');
+
+        const resp = await fetch(`/game/rvb/submit/${ROOM}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ solution })
+        });
+        const data = await resp.json();
+        document.getElementById('rvb-spinner').classList.add('hidden');
+
+        const resultDiv = document.getElementById('rvb-result');
+        resultDiv.classList.remove('hidden');
+        resultDiv.innerHTML = `<div class="verdict-banner ${data.verdict === 'PASS' ? 'verdict-pass' : 'verdict-fail'}">
+    ${data.verdict === 'PASS' ? '✅ PASS' : '❌ FAIL'} — Score: ${data.score?.total ?? 0}/100
+  </div>
+  ${data.match_status === 'COMPLETED' ? `<div style="text-align:center;"><p style="color:var(--text-muted); margin-bottom:12px;">Match complete! Winner: <strong style="color:${data.winner === 'RED' ? 'var(--red)' : data.winner === 'BLUE' ? 'var(--cyan)' : 'var(--text-primary)'};">
+    ${data.winner}</strong></p>
+    <a href="/game/lobby" class="btn btn-primary btn-md">← Back to Lobby</a></div>` : '<p style="color:var(--text-muted); text-align:center;">Waiting for opponent to submit...</p>'}`;
+
+        if (data.xp_awarded) {
+            const pop = document.createElement('div');
+            pop.className = 'xp-pop'; pop.textContent = `+${data.xp_awarded} XP`;
+            document.body.appendChild(pop);
+            setTimeout(() => pop.remove(), 3000);
+        }
+    }
+</script>
+{% endblock %}

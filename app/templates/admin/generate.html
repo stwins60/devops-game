@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Generate Scenario — DevSecOps Arena{% endblock %}
+
+{% block content %}
+<div class="admin-layout">
+
+    <aside class="admin-sidebar">
+        <div class="sidebar-label">Admin Panel</div>
+        <a href="{{ url_for('admin.dashboard') }}" class="sidebar-link">📊 Dashboard</a>
+        <a href="{{ url_for('admin.generate_scenario') }}" class="sidebar-link active">⚡ Generate Scenario</a>
+        <a href="{{ url_for('leaderboard.leaderboard') }}" class="sidebar-link">🏆 Leaderboard</a>
+    </aside>
+
+    <div class="admin-body">
+        <div class="page-header" style="padding-top:0; border:none; margin-bottom:28px;">
+            <h1>⚡ Generate Scenario</h1>
+            <p>Use Amazon Bedrock to generate a realistic enterprise DevSecOps incident</p>
+        </div>
+
+        <div class="grid-2" style="gap:28px; align-items:start;">
+
+            <!-- Generator form -->
+            <div class="card">
+                <div class="card-title" style="margin-bottom:20px;">Configuration</div>
+
+                <div class="form-group">
+                    <label class="form-label" for="gen-difficulty">Difficulty</label>
+                    <select class="form-select" id="gen-difficulty">
+                        <option>Beginner</option>
+                        <option selected>Intermediate</option>
+                        <option>Advanced</option>
+                        <option>Expert</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="gen-compliance">Compliance Framework (optional)</label>
+                    <select class="form-select" id="gen-compliance">
+                        <option value="">— None —</option>
+                        <option>HIPAA</option>
+                        <option>PCI-DSS</option>
+                        <option>SOC2</option>
+                        <option>ISO 27001</option>
+                        <option>FedRAMP</option>
+                        <option>NIST CSF</option>
+                        <option>CIS Benchmarks</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="gen-team">Red vs Blue Team Target (optional)</label>
+                    <select class="form-select" id="gen-team">
+                        <option value="">— Any —</option>
+                        <option value="RED">🔴 Red (Attack/Compromise)</option>
+                        <option value="BLUE">🔵 Blue (Defense/Remediation)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="gen-cves">CVE Tags (comma-separated, optional)</label>
+                    <input class="form-input" id="gen-cves" placeholder="e.g. CVE-2021-44228, CVE-2022-3786" />
+                    {% if cves %}
+                    <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+                        {% for c in cves[:8] %}
+                        <span class="badge badge-purple" style="cursor:pointer;" onclick="addCve('{{ c.cve_id }}')">{{
+                            c.cve_id }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <button class="btn btn-primary btn-lg" style="width:100%;" id="gen-btn" onclick="generateScenario()">
+                    ⚡ Generate Scenario via Bedrock
+                </button>
+
+                <div style="display:flex; align-items:center; gap:12px; margin-top:14px; display:none;"
+                    id="gen-loading">
+                    <div class="spinner"></div>
+                    <span style="color:var(--text-secondary); font-size:0.85rem;">Invoking Claude on Amazon Bedrock...
+                        ~10-30s</span>
+                </div>
+            </div>
+
+            <!-- Preview panel -->
+            <div id="preview-panel">
+                <div class="card"
+                    style="border-style:dashed; border-color:var(--border); text-align:center; padding:60px 30px; color:var(--text-muted);">
+                    <div style="font-size:2.5rem; margin-bottom:12px;">👾</div>
+                    <p>Generated scenario preview will appear here</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function addCve(id) {
+        const inp = document.getElementById('gen-cves');
+        const current = inp.value.trim();
+        inp.value = current ? current + ', ' + id : id;
+    }
+
+    async function generateScenario() {
+        const btn = document.getElementById('gen-btn');
+        const loading = document.getElementById('gen-loading');
+        btn.disabled = true;
+        loading.style.display = 'flex';
+
+        const payload = {
+            difficulty: document.getElementById('gen-difficulty').value,
+            compliance: document.getElementById('gen-compliance').value || null,
+            team_target: document.getElementById('gen-team').value || null,
+            cve_tags: document.getElementById('gen-cves').value,
+        };
+
+        try {
+            const resp = await fetch('{{ url_for("admin.generate_scenario") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await resp.json();
+            loading.style.display = 'none';
+            btn.disabled = false;
+
+            if (data.error) {
+                document.getElementById('preview-panel').innerHTML = `
+        <div class="card"><div class="flash flash-error">${data.error}</div></div>`;
+                return;
+            }
+
+            document.getElementById('preview-panel').innerHTML = `
+      <div class="card">
+        <div class="verdict-banner verdict-pass" style="margin-bottom:20px;">✅ Scenario Created!</div>
+        <div style="font-weight:700; font-size:1rem; margin-bottom:8px;">${data.title}</div>
+        <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:16px;">ID: ${data.scenario_id} · Now visible in lobby</p>
+        <div style="display:flex; gap:10px;">
+          <a href="/game/play/${data.scenario_id}" class="btn btn-primary btn-md">▶ Preview & Play</a>
+          <button class="btn btn-ghost btn-md" onclick="generateScenario()">⚡ Generate Another</button>
+        </div>
+      </div>`;
+        } catch (e) {
+            loading.style.display = 'none';
+            btn.disabled = false;
+            document.getElementById('preview-panel').innerHTML =
+                `<div class="card"><div class="flash flash-error">Error: ${e.message}</div></div>`;
+        }
+    }
+</script>
+{% endblock %}
